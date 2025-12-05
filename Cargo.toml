@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["captixd/test-macros", "captixctl", "captixd"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Ashley Stanton-Nurse <contact@analogrelay.net>"]
+repository = "https://github.com/analogrelay/captix"
