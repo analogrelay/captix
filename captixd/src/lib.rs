@@ -1,11 +1,11 @@
-pub mod handlers;
 pub mod models;
+pub mod routes;
 
-use axum::{Router, routing::get};
-use handlers::AppState;
+use routes::AppState;
 use std::path::PathBuf;
 use tokio::sync::oneshot::{Receiver, Sender};
 use utoipa::OpenApi;
+use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
 /// Configuration for the Captix server
@@ -58,6 +58,7 @@ impl Default for ListenAddress {
 }
 
 /// OpenAPI documentation structure
+/// Note: Paths are automatically derived from utoipa::path attributes via OpenApiRouter
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -68,13 +69,6 @@ impl Default for ListenAddress {
             name = "Captix",
             url = "https://github.com/analogrelay/captix"
         )
-    ),
-    paths(
-        handlers::health_check,
-        handlers::list_proxies,
-        handlers::get_proxy,
-        handlers::create_proxy,
-        handlers::delete_proxy,
     ),
     components(
         schemas(
@@ -199,18 +193,18 @@ async fn run_server(
     // Initialize application state
     let state = AppState::new();
 
-    // Build the router with API routes
-    let app = Router::new()
-        .route("/health", get(handlers::health_check))
-        .route(
-            "/proxies",
-            get(handlers::list_proxies).post(handlers::create_proxy),
-        )
-        .route(
-            "/proxies/{id}",
-            get(handlers::get_proxy).delete(handlers::delete_proxy),
-        )
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+    // Build the router with API routes using OpenApiRouter
+    // This automatically reads routes from utoipa::path attributes
+    let (app, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .routes(routes!(crate::routes::health_check))
+        .routes(routes!(crate::routes::proxy::list_proxies))
+        .routes(routes!(crate::routes::proxy::get_proxy))
+        .routes(routes!(crate::routes::proxy::create_proxy))
+        .routes(routes!(crate::routes::proxy::delete_proxy))
+        .split_for_parts();
+
+    let app = app
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", api))
         .with_state(state);
 
     match config.listen_address {

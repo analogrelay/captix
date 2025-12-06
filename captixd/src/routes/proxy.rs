@@ -3,43 +3,23 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use std::sync::Arc;
-use tokio::sync::RwLock;
+use rand::Rng;
 
-use crate::models::{
-    CreateProxyRequest, CreateProxyResponse, ErrorResponse, HealthResponse, ProxyInfo,
-};
+use super::AppState;
+use crate::models::{CreateProxyRequest, CreateProxyResponse, ErrorResponse, ProxyInfo};
 
-/// Application state shared across handlers
-#[derive(Clone)]
-pub struct AppState {
-    pub proxies: Arc<RwLock<Vec<ProxyInfo>>>,
-}
+/// Generate a random alphanumeric ID for a proxy
+fn generate_proxy_id() -> String {
+    const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    const ID_LENGTH: usize = 8;
+    let mut rng = rand::rng();
 
-impl AppState {
-    pub fn new() -> Self {
-        Self {
-            proxies: Arc::new(RwLock::new(Vec::new())),
-        }
-    }
-}
-
-/// Health check endpoint
-///
-/// Returns the health status of the service
-#[utoipa::path(
-    get,
-    path = "/health",
-    responses(
-        (status = 200, description = "Service is healthy", body = HealthResponse)
-    ),
-    tag = "health"
-)]
-pub async fn health_check() -> Json<HealthResponse> {
-    Json(HealthResponse {
-        status: "ok".to_string(),
-        version: env!("CARGO_PKG_VERSION").to_string(),
-    })
+    (0..ID_LENGTH)
+        .map(|_| {
+            let idx = rng.random_range(0..CHARSET.len());
+            CHARSET[idx] as char
+        })
+        .collect()
 }
 
 /// List all proxies
@@ -102,7 +82,8 @@ pub async fn get_proxy(
     request_body = CreateProxyRequest,
     responses(
         (status = 201, description = "Proxy created successfully", body = CreateProxyResponse),
-        (status = 400, description = "Invalid request", body = ErrorResponse)
+        (status = 400, description = "Invalid request", body = ErrorResponse),
+        (status = 409, description = "Proxy with this name already exists", body = ErrorResponse)
     ),
     tag = "proxies"
 )]
@@ -112,14 +93,24 @@ pub async fn create_proxy(
 ) -> Result<(StatusCode, Json<CreateProxyResponse>), (StatusCode, Json<ErrorResponse>)> {
     let mut proxies = state.proxies.write().await;
 
-    // Generate a simple ID (in a real app, use UUID or similar)
-    let id = format!("proxy-{}", proxies.len() + 1);
+    // Check if a proxy with this name already exists
+    if proxies.iter().any(|p| p.name == request.name) {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: format!("Proxy with name '{}' already exists", request.name),
+            }),
+        ));
+    }
+
+    // Generate a unique ID
+    let id = generate_proxy_id();
 
     let proxy = ProxyInfo {
         id: id.clone(),
-        listen_addr: request.listen_addr,
-        target_addr: request.target_addr,
-        active: false,
+        name: request.name,
+        bind: request.bind,
+        listening: false,
     };
 
     proxies.push(proxy.clone());

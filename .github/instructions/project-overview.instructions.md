@@ -17,6 +17,12 @@ If provided with TLS certificates, Captix can intercept and decrypt HTTPS traffi
 
 A running Captix server provides a REST API that can be used over Unix sockets (preferred) or TCP to manage proxies, capture sessions, provide decryption keys, and more.
 
+## Projects
+
+* `captiprox`: The core TCP proxy, which can be used as an application or a library. The core application is used to establish a single proxy instance, which may bind to multiple addresses but has a single fixed configuration.
+* `captixd`: The Captix server application, which provides a REST API for managing multiple `captiprox` instances. This is the main entry point for users.
+* `captixctl`: A command-line client for interacting with the `captixd` server API.
+
 ## Code Style
 
 * Always use package manager commands (e.g., `cargo add`) to install new dependencies.
@@ -27,3 +33,17 @@ A running Captix server provides a REST API that can be used over Unix sockets (
 * Use `anyhow` for error handling in `captixd` and `captixctl` binaries.
 * Error messages and logs should start with a lowercase letter and not end with punctuation.
 * DO NOT write readme files. Humans will do that.
+* Prefer validating "Plain Old Data" objects by deriving `PartialEq`, `Eq`, and `Debug` and constructing the full expected object in tests, rather than writing custom validation code.
+  * For example, prefer this in tests:
+    ```rust
+    let expected = MyStruct {
+        field1: "value".to_string(),
+        field2: 42,
+    };
+    assert_eq!(actual, expected);
+    ```
+  * Rather than writing custom validation code like this:
+    ```rust
+    assert_eq!(actual.field1, "value");
+    assert_eq!(actual.field2, 42);
+    ```
